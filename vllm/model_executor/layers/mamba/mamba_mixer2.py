@@ -415,14 +415,18 @@ class MambaMixer2(MambaBase, PluggableLayer):
             # Apply the custom weight loader to in_proj.weight
             # Works for both non-quantized (Parameter) and quantized
             # (ModelWeightParameter which extends BasevLLMParameter)
-            if isinstance(self.in_proj.weight, BasevLLMParameter):
-                # For BasevLLMParameter subclasses (quantized layers like FP8)
-                # These have a weight_loader property that can be directly set
-                self.in_proj.weight.weight_loader = mamba_loader
-            else:
-                # For standard Parameter (non-quantized layers)
-                delattr(self.in_proj.weight, "weight_loader")
-                set_weight_attrs(self.in_proj.weight, {"weight_loader": mamba_loader})
+            # Some quantization schemes (e.g. compressed-tensors WNA16) replace
+            # the weight entirely with packed parameters, so check first.
+            if hasattr(self.in_proj, 'weight'):
+                if isinstance(self.in_proj.weight, BasevLLMParameter):
+                    # For BasevLLMParameter subclasses (quantized layers like FP8)
+                    # These have a weight_loader property that can be directly set
+                    self.in_proj.weight.weight_loader = mamba_loader
+                else:
+                    # For standard Parameter (non-quantized layers)
+                    delattr(self.in_proj.weight, "weight_loader")
+                    set_weight_attrs(self.in_proj.weight,
+                                     {"weight_loader": mamba_loader})
 
         # unsqueeze to fit conv1d weights shape into the linear weights shape.
         # Can't do this in `weight_loader` since it already exists in
